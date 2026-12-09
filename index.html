@@ -2679,7 +2679,7 @@ function renderParticipantBattle(root) {
   card.appendChild(h("span", "chip plain l-guide", "Prompt battle"));
   card.appendChild(h("div", "qtext", b.title));
   card.appendChild(h("div", "why", b.task));
-  const ta = h("textarea", "battle-input", null, { maxlength: "600", rows: "7", placeholder: "You are… The reader is… Give… Keep it under…", "aria-label": "Your prompt" });
+  const ta = h("textarea", "battle-input", null, { maxlength: "600", rows: "7", placeholder: "Write your prompt here", "aria-label": "Your prompt" });
   ta.value = battleDraft[key] != null ? battleDraft[key] : sent ? sent.text : "";
   const live = h("div");
   const upd = () => { clear(live); const sc = scorePrompt(ta.value); live.appendChild(ingBadges(sc)); if (ta.value.trim().length > 5) live.appendChild(h("p", "battle-tip", nextTip(sc))); };
