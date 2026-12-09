@@ -2594,10 +2594,10 @@ const KW = {
 const ING_RX = {};
 Object.keys(KW).forEach((k) => { ING_RX[k] = new RegExp("(?<![\\p{L}\\p{N}])(?:" + KW[k].join("|") + ")(?![\\p{L}])", "giu"); });
 const ING_TIP = {
-  role: "Add a role: “You are a senior advisor…”",
-  context: "Add context: who reads it and why. “The reader is…”, “so that…”",
-  format: "Add a format: “5 bullets”, “a table”, “3 short paragraphs”",
-  constraints: "Add limits: “maximum 120 words”, “do not invent”, “no jargon”"
+  role: "Who should the AI be for this task?",
+  context: "Does the AI know who will read this, and why?",
+  format: "What should the answer look like?",
+  constraints: "What should the AI avoid, or not go beyond?"
 };
 function analyzePrompt(t) {
   const has = {}, hits = {}, spans = [];
@@ -2626,7 +2626,7 @@ function ingBadges(sc) {
 }
 function nextTip(sc) {
   const k = ["role", "context", "format", "constraints"].find((x) => !sc.has[x]);
-  return k ? ING_TIP[k] : "All four ingredients found. Now check it is clear and specific.";
+  return k ? "Hint: " + ING_TIP[k] : "All four ingredients are there. Is it clear and specific?";
 }
 function highlighted(text, sc) {
   const box = h("div", "spot-text");
