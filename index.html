@@ -2520,18 +2520,60 @@ const BATTLES = [
   { title: "Email a counterpart", task: "Write a prompt to draft an email to a ministry counterpart about a delayed tender, keeping the relationship warm." },
   { title: "Prepare a site visit", task: "Write a prompt to prepare 5 sharp questions for a site visit of an electric bus depot." }
 ];
-const ING_RX = {
-  role: /\b(you are|act as|as an? |imagine you|you're an?)\b/i,
-  context: /\b(for (my|a|the|our)|audience|reader|because|context|background|i am|i'm|we are|my (director|boss|manager|team|partner))\b/i,
-  format: /\b(bullets?|table|list|\d+\s*(words|lines|points|bullets|questions|paragraphs|sentences)|format|paragraphs?|subject line|headings?|sections?)\b/i,
-  constraints: /\b(max(imum)?|under|no more than|do not|don't|only|avoid|limit|without|less than|keep it)\b/i
+const KW = {
+  role: [
+    "you are", "you're", "youre", "act as", "acting as", "pretend (?:to be|you are)", "imagine (?:you are|you're|that you)",
+    "take (?:on )?the role", "play the role", "in the role of", "role of", "persona", "put yourself in", "from the perspective of",
+    "you work as", "you have \\d+ years", "as an? (?:\\w+ ){0,3}(?:expert|specialist|consultant|advisor|adviser|analyst|editor|engineer|officer|economist|manager|teacher|trainer|coach|writer|journalist|lawyer|translator|assistant|reviewer|facilitator|planner|researcher|auditor|banker|diplomat|communicator|copywriter|professional|counterpart)",
+    "expert (?:in|on)", "specialist (?:in|of)", "senior \\w+", "experienced \\w+",
+    "tu es", "vous êtes", "vous etes", "agis comme", "agissez comme", "agis en", "joue le rôle", "jouez le rôle", "joue le role",
+    "en tant que", "mets[- ]toi (?:dans la peau|à la place)", "mettez[- ]vous", "imagine que tu", "rôle d[eu]", "role d[eu]",
+    "expert(?:e)? (?:en|de|du)", "spécialiste", "specialiste", "consultant(?:e)?", "conseill(?:er|ère)", "chargé(?:e)? de"
+  ],
+  context: [
+    "for (?:my|a|an|the|our|your|his|her|their)", "audience", "readers?", "read by", "will be (?:read|used|sent|shared|presented)",
+    "because", "since", "context", "background", "situation", "i am", "i'm", "i work", "i need", "i want", "i have", "we are", "we're", "we need", "we have",
+    "our (?:team|agency|project|partner|client|organi[sz]ation)",
+    "my (?:director|boss|manager|team|partner|colleagues?|client|minister|counterpart|board|supervisor|audience|reader)",
+    "(?:the|a) (?:director|committee|board|minister|ministry|partner|donor|client|meeting|workshop|presentation|report|project|counterpart)",
+    "goal", "objective", "purpose", "aim is", "in order to", "so that", "who (?:has|knows|is|are|needs|will)", "before (?:a|the|my)",
+    "deadline", "non[- ]?specialists?", "beginners?", "executives?", "stakeholders?", "already know", "don't know", "the reader",
+    "pour (?:mon|ma|mes|un|une|le|la|les|notre|nos)", "lecteurs?", "lectrices?", "destiné", "destine", "public", "contexte",
+    "parce que", "car ", "puisque", "situation", "je suis", "je travaille", "j'ai besoin", "nous sommes", "notre (?:équipe|agence|projet)",
+    "mon (?:directeur|chef|manager|équipe|partenaire|client|ministre)", "ma (?:directrice|cheffe|équipe|hiérarchie)",
+    "objectif", "le but", "afin de", "pour que", "réunion", "reunion", "comité", "comite", "ministère", "ministere", "qui (?:a|connaît|connait|est|sont)"
+  ],
+  format: [
+    "bullets?", "bullet points?", "table", "list", "numbered", "format(?:ted)?", "paragraphs?", "subject line", "headings?", "headers?",
+    "sections?", "titles?", "outline", "steps?", "e-?mail", "memo", "slides?", "json", "markdown", "columns?", "rows?", "one[- ]pager",
+    "executive summary", "summary", "structured?", "template", "checklist", "q ?& ?a", "timeline", "agenda", "tl;?dr",
+    "\\d+\\s*(?:words|lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|pages|sections|tips|takeaways|minutes|characters|lignes|mots|phrases|idées|idees|étapes|etapes|exemples|parties|questions|paragraphes)",
+    "(?:one|two|three|four|five|six|seven|eight|nine|ten) (?:words|lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|sections|tips)",
+    "puces?", "tableau", "liste", "numérot\\w*", "paragraphes?", "objet du mail", "titres?", "parties", "plan", "étapes?", "etapes?",
+    "résumé", "resume", "synthèse", "synthese", "courriel", "mail", "diapos?", "colonnes?", "structur\\w*", "modèle", "modele",
+    "(?:trois|quatre|cinq|six|sept|huit|dix) (?:points|idées|questions|phrases|lignes|étapes|parties|exemples)"
+  ],
+  constraints: [
+    "max", "maximum", "at most", "under", "no more than", "not more than", "less than", "fewer than", "up to", "limit(?:ed)?",
+    "do not", "don't", "dont", "never", "only", "avoid", "without", "keep it", "must", "should not", "shouldn't", "no jargon",
+    "plain (?:english|language)", "simple (?:language|words|english)", "concise", "brief", "short", "exclude", "except",
+    "(?:don't|do not|never) (?:invent|make up|guess)", "cite", "sources?", "if (?:you are |you're )?(?:unsure|unclear|not sure)",
+    "if you don't know", "say so", "tone", "formal", "informal", "neutral", "polite", "friendly", "strictly", "stick to",
+    "based (?:only )?on", "no more", "within", "precise",
+    "au (?:plus|maximum)", "pas plus de", "moins de", "jusqu'à", "ne pas", "n'invente", "ne jamais", "jamais", "uniquement", "seulement",
+    "évite", "eviter", "éviter", "evite", "limite", "sans", "garde", "doit", "concis(?:e)?", "court(?:e)?", "bref", "brève", "simple",
+    "pas de jargon", "ton ", "formel", "neutre", "poli", "cite", "si tu ne sais pas", "si (?:c'est )?incertain", "précis", "precis"
+  ]
 };
+const ING_RX = {};
+Object.keys(KW).forEach((k) => { ING_RX[k] = new RegExp("(?<![\\p{L}\\p{N}])(?:" + KW[k].join("|") + ")(?![\\p{L}])", "iu"); });
+
 function scorePrompt(t) {
   const has = {};
   let s = 0;
   Object.keys(ING_RX).forEach((k) => { has[k] = ING_RX[k].test(t); if (has[k]) s++; });
   if (t.trim().length > 40) s += 0.5;
-  const risky = /@|\b\d{6,}\b|\b(IBAN|passport|password)\b/i.test(t);
+  const risky = /@|\d{6,}|\b(IBAN|RIB|passport|passeport|password|mot de passe)\b/i.test(t);
   return { has, score: s, risky };
 }
 function ingBadges(sc) {
