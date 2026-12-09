@@ -2594,6 +2594,30 @@ function renderHostBattle(root) {
   const brief = h("div", "card qcard");
   brief.appendChild(h("div", "qtext", b.task));
   brief.appendChild(h("div", "qask", "Scan the QR code, write your prompt on your phone. A good prompt has a role, context, format and limits."));
+  const exp = expectedN();
+  const done = entries.length;
+  const all = exp > 0 && done >= exp;
+  const meter = h("div", "meter");
+  meter.appendChild(h("b", null, done + " / " + exp));
+  meter.appendChild(h("span", null, all ? "everyone has sent a prompt" : "prompts sent"));
+  const tr = h("div", "qbar"); const bi = h("i"); bi.style.width = Math.min(100, pct(done, exp)) + "%"; tr.appendChild(bi);
+  meter.appendChild(tr);
+  brief.appendChild(meter);
+  const cur = state.battle || 0;
+  const last = cur >= BATTLES.length - 1;
+  const act = h("div", "btn-row");
+  act.style.justifyContent = "flex-start";
+  const nx = h("button", "btn " + (all ? "primary" : "ghost"), last ? "Finish battle" : "Next prompt (" + (cur + 2) + "/" + BATTLES.length + ") →", { type: "button" });
+  nx.addEventListener("click", () => (last ? writeState({ phase: "lobby", spot: null }) : writeState({ phase: "battle", battle: cur + 1, run: Date.now(), spot: null })));
+  act.appendChild(nx);
+  if (last) {
+    const wl = h("button", "btn ghost", "Go to commitment wall", { type: "button" });
+    wl.addEventListener("click", () => writeState({ phase: "wall", run: Date.now(), spot: null }));
+    act.appendChild(wl);
+  }
+  brief.appendChild(act);
+  brief.appendChild(h("div", "qask", "Participants expected"));
+  brief.appendChild(stepper());
   root.appendChild(brief);
   const spot = entries.find((x) => x._id === state.spot);
   if (spot) {
