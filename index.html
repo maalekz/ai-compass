@@ -903,6 +903,18 @@ html, body { margin: 0; }
 .lock h1 { font-size: 28px; }
 .lock p { color: var(--muted); max-width: 32ch; }
 
+
+mark.hl { border-radius: 4px; padding: 0 2px; font-weight: 700; }
+mark.hl[data-k="role"] { background: var(--role-soft); color: var(--role-ink); }
+mark.hl[data-k="context"] { background: var(--context-soft); color: var(--context-ink); }
+mark.hl[data-k="format"] { background: var(--format-soft); color: var(--format-ink); }
+mark.hl[data-k="constraints"] { background: var(--constraints-soft); color: var(--constraints-ink); }
+.battle-tip { font-size: 13.5px; font-weight: 700; color: var(--brand-ink); background: var(--brand-soft); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+.vote-card { display: flex; gap: 12px; align-items: flex-start; text-align: left; width: 100%; background: var(--surface); border: 2px solid var(--border); border-radius: 16px; padding: 12px 14px; font: inherit; color: var(--ink); cursor: pointer; }
+.vote-card.is-on { border-color: var(--sun); background: var(--sun-soft); }
+.vote-star { font-size: 26px; line-height: 1; color: var(--sun-ink); }
+.vote-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.spot-stars { font-family: "Bricolage Grotesque", sans-serif; font-weight: 800; font-size: 20px; color: var(--sun-ink); }
 </style>
 </head>
 <body>
@@ -1518,6 +1530,16 @@ function startSubs() {
   if (!db) return;
   subscribeState();
   if (MODE === "host") subscribe();
+  else subscribeParticipant();
+}
+function subscribeParticipant() {
+  try {
+    const un = db.collection(BASE + "/battle").limit(1000).onSnapshot((snap) => {
+      data.battle = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data() || {}));
+      if (state.phase === "battle" && state.vote) { pForce = true; renderQuiz(); }
+    }, () => {});
+    if (un) unsubs.push(un);
+  } catch (e) {}
 }
 async function initDb() {
   try {
@@ -1793,7 +1815,7 @@ function dotsRow(list) {
 let pKey = "", pForce = false;
 function renderParticipant() {
   const root = $("p-card");
-  const key = (state.phase === "battle" || state.phase === "wall") ? state.phase + state.run : "";
+  const key = (state.phase === "battle" || state.phase === "wall") ? state.phase + state.run + (state.vote ? "v" : "") : "";
   if (key && key === pKey && !pForce && root.firstChild) return;
   pKey = key; pForce = false;
   clear(root);
@@ -1909,10 +1931,10 @@ function resetButton() {
     if (!resetArmed) { resetArmed = true; setTimeout(() => { resetArmed = false; renderQuiz(); }, 4000); renderQuiz(); return; }
     resetArmed = false; resetBusy = true; renderQuiz();
     try {
-      if (db.wipe) await db.wipe(["responses", "joins", "calc", "battle", "wall"].map((cn) => BASE + "/" + cn));
+      if (db.wipe) await db.wipe(["responses", "joins", "calc", "battle", "votes", "wall"].map((cn) => BASE + "/" + cn));
       else {
         const jobs = [];
-        ["responses", "joins", "calc", "battle", "wall"].forEach((cn) => (data.ids[cn] || []).forEach((id) => jobs.push(db.doc(BASE + "/" + cn + "/" + id).delete())));
+        ["responses", "joins", "calc", "battle", "votes", "wall"].forEach((cn) => (data.ids[cn] || []).forEach((id) => jobs.push(db.doc(BASE + "/" + cn + "/" + id).delete())));
         await Promise.all(jobs);
       }
       writeState({ phase: "lobby", epoch: Date.now(), expected: null });
@@ -2436,7 +2458,7 @@ $("calc-submit").addEventListener("click", async () => {
 });
 
 /* ---------- Results ---------- */
-const data = { responses: [], joins: 0, calc: [], battle: [], wall: [], nicks: {}, ids: { responses: [], joins: [], calc: [], battle: [], wall: [] } };
+const data = { responses: [], joins: 0, calc: [], battle: [], votes: [], wall: [], nicks: {}, ids: { responses: [], joins: [], calc: [], battle: [], wall: [] } };
 let roundFilter = 0;
 /* ---------- Engagement: nicknames, podium, prompt battle, wall, network ---------- */
 const ADJ = ["Swift", "Bold", "Calm", "Clever", "Sunny", "Brave", "Quiet", "Lucky", "Bright", "Witty", "Curious", "Steady"];
@@ -2522,60 +2544,76 @@ const BATTLES = [
 ];
 const KW = {
   role: [
-    "you are", "you're", "youre", "act as", "acting as", "pretend (?:to be|you are)", "imagine (?:you are|you're|that you)",
-    "take (?:on )?the role", "play the role", "in the role of", "role of", "persona", "put yourself in", "from the perspective of",
-    "you work as", "you have \\d+ years", "as an? (?:\\w+ ){0,3}(?:expert|specialist|consultant|advisor|adviser|analyst|editor|engineer|officer|economist|manager|teacher|trainer|coach|writer|journalist|lawyer|translator|assistant|reviewer|facilitator|planner|researcher|auditor|banker|diplomat|communicator|copywriter|professional|counterpart)",
-    "expert (?:in|on)", "specialist (?:in|of)", "senior \\w+", "experienced \\w+",
-    "tu es", "vous êtes", "vous etes", "agis comme", "agissez comme", "agis en", "joue le rôle", "jouez le rôle", "joue le role",
-    "en tant que", "mets[- ]toi (?:dans la peau|à la place)", "mettez[- ]vous", "imagine que tu", "rôle d[eu]", "role d[eu]",
-    "expert(?:e)? (?:en|de|du)", "spécialiste", "specialiste", "consultant(?:e)?", "conseill(?:er|ère)", "chargé(?:e)? de"
+    "you are (?:a|an|the|my|our|now)", "you're (?:a|an|the|my)", "act(?:ing)? (?:as|like)", "as if you were", "pretend (?:to be|you are|you're)",
+    "imagine (?:yourself|you are|you're|that you|an?)", "(?:play|take(?: on)?) the role", "in the role of", "persona",
+    "from the (?:perspective|point of view|viewpoint) of", "put yourself in", "you work as", "speak(?:ing)? as", "write as (?:a|an|if)",
+    "as an? (?:[\\p{L}-]+ ){0,3}(?:expert|specialist|consultant|advisor|adviser|analyst|editor|engineer|officer|economist|manager|teacher|trainer|coach|writer|journalist|lawyer|translator|assistant|reviewer|facilitator|planner|researcher|auditor|banker|diplomat|communicator|copywriter|professional|counterpart|director|negotiator|evaluator|strategist)",
+    "tu es (?:un|une|le|la|mon|ma|désormais|maintenant)", "tu es l'\\p{L}+", "vous êtes (?:un|une|le|la)", "vous êtes l'\\p{L}+", "sois (?:un|une|le|la|mon|ma)", "sois l'\\p{L}+", "soyez (?:un|une|le|la)",
+    "agis(?:sez)? (?:comme|en)", "jou(?:e|ez) (?:le|un) rôle", "jou(?:e|ez) (?:le|un) role", "prends? le rôle", "dans le r[ôo]le d(?:e|u|es) \\p{L}+", "dans le r[ôo]le d'\\p{L}+",
+    "en tant que", "en tant qu'\\p{L}+", "mets[- ]toi (?:dans la peau|à la place|a la place)", "mettez[- ]vous", "imagine(?:[- ]toi| que tu)", "fais comme si tu étais"
   ],
   context: [
-    "for (?:my|a|an|the|our|your|his|her|their)", "audience", "readers?", "read by", "will be (?:read|used|sent|shared|presented)",
-    "because", "since", "context", "background", "situation", "i am", "i'm", "i work", "i need", "i want", "i have", "we are", "we're", "we need", "we have",
-    "our (?:team|agency|project|partner|client|organi[sz]ation)",
-    "my (?:director|boss|manager|team|partner|colleagues?|client|minister|counterpart|board|supervisor|audience|reader)",
-    "(?:the|a) (?:director|committee|board|minister|ministry|partner|donor|client|meeting|workshop|presentation|report|project|counterpart)",
-    "goal", "objective", "purpose", "aim is", "in order to", "so that", "who (?:has|knows|is|are|needs|will)", "before (?:a|the|my)",
-    "deadline", "non[- ]?specialists?", "beginners?", "executives?", "stakeholders?", "already know", "don't know", "the reader",
-    "pour (?:mon|ma|mes|un|une|le|la|les|notre|nos)", "lecteurs?", "lectrices?", "destiné", "destine", "public", "contexte",
-    "parce que", "car ", "puisque", "situation", "je suis", "je travaille", "j'ai besoin", "nous sommes", "notre (?:équipe|agence|projet)",
-    "mon (?:directeur|chef|manager|équipe|partenaire|client|ministre)", "ma (?:directrice|cheffe|équipe|hiérarchie)",
-    "objectif", "le but", "afin de", "pour que", "réunion", "reunion", "comité", "comite", "ministère", "ministere", "qui (?:a|connaît|connait|est|sont)"
+    "the (?:reader|readers|audience|recipient|recipients) (?:is|are|will|has|have|knows?)", "audience", "read by", "(?:is|are) (?:for|aimed at|intended for)",
+    "my (?:director|boss|manager|team|partner|colleagues?|client|minister|counterpart|board|supervisor|audience|readers?|head|ceo)(?: [\\p{L}]+){0,2} (?:has|is|knows?|needs?|wants?|will|only|does|doesn't|reads?)",
+    "who (?:has|have|is|are|knows?|needs?|wants?|will|already|does|doesn't|reads?|only)", "so that", "in order to", "(?:the |my |our )?(?:goal|aim|objective|purpose) (?:is|:)",
+    "(?:i|we) (?:want|need|have|must) to", "to help (?:me|us|them|him|her)", "because", "since (?:i|we|they|he|she)", "i am", "i'm", "i work", "we are", "we're",
+    "our (?:team|agency|project|partner|client|organi[sz]ation|relationship)", "the relationship", "context", "background", "situation", "currently", "for (?:my|our|an upcoming|tomorrow's|a (?:board|team|donor|partner|client)) (?:presentation|meeting|workshop|committee|board meeting|site visit|negotiation|interview|training)", "has \\d+ minutes",
+    "(?:minutes|days|hours|weeks) before", "before (?:a|the|my|our) (?:meeting|committee|visit|call|deadline|board|workshop|presentation)", "deadline",
+    "non[- ]?specialists?", "beginners?", "new to", "no background", "not (?:an? )?experts?", "doesn't know", "don't know", "already knows?",
+    "le lecteur|les lecteurs|la lectrice|le destinataire|les destinataires", "public cible", "destiné à|destine a", "pour que", "afin de", "pour (?:une|un|le|la|ma|mon|notre) (?:présentation|réunion|atelier|comité|visite|négociation|formation|entretien)", "dans le but de",
+    "l'objectif (?:est|:)", "mon objectif", "le but (?:est|:)", "parce que", "puisque", "car (?:je|nous|il|elle|ils|on|le|la|les)", "je suis", "je travaille", "nous sommes",
+    "j'ai besoin", "nous avons besoin", "contexte", "situation", "notre (?:équipe|agence|projet|partenaire|relation)", "la relation",
+    "(?:mon|ma) (?:directeur|directrice|chef|cheffe|manager|équipe|partenaire|client|ministre|hiérarchie)(?: [\\p{L}]+){0,2} (?:a|est|connaît|connait|veut|doit|lit|n'a|ne)",
+    "qui (?:a|ont|connaît|connait|veut|doit|lit|n'a|ne)", "(?:est|sont) (?:nouveaux?|nouvelles?|novices?)", "non[- ]spécialistes?", "débutants?", "avant (?:la|le|une|un) (?:réunion|comité|visite|appel)"
   ],
   format: [
-    "bullets?", "bullet points?", "table", "list", "numbered", "format(?:ted)?", "paragraphs?", "subject line", "headings?", "headers?",
-    "sections?", "titles?", "outline", "steps?", "e-?mail", "memo", "slides?", "json", "markdown", "columns?", "rows?", "one[- ]pager",
-    "executive summary", "summary", "structured?", "template", "checklist", "q ?& ?a", "timeline", "agenda", "tl;?dr",
-    "\\d+\\s*(?:words|lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|pages|sections|tips|takeaways|minutes|characters|lignes|mots|phrases|idées|idees|étapes|etapes|exemples|parties|questions|paragraphes)",
-    "(?:one|two|three|four|five|six|seven|eight|nine|ten) (?:words|lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|sections|tips)",
-    "puces?", "tableau", "liste", "numérot\\w*", "paragraphes?", "objet du mail", "titres?", "parties", "plan", "étapes?", "etapes?",
-    "résumé", "resume", "synthèse", "synthese", "courriel", "mail", "diapos?", "colonnes?", "structur\\w*", "modèle", "modele",
-    "(?:trois|quatre|cinq|six|sept|huit|dix) (?:points|idées|questions|phrases|lignes|étapes|parties|exemples)"
+    "bullets?", "bullet points?", "(?:list|liste|name|give me|suggest|propose) \\d+", "(?:in|en) (?:une|un|one|a single|a) (?:phrase|ligne|paragraphe|sentence|line|paragraph|tweet)", "bullet list", "numbered", "(?:a|in|as a) list", "list of", "(?:a|in|as a) table", "table (?:with|of)", "columns?",
+    "subject line", "headings?", "headers?", "(?:\\d+|one|two|three|four|five|six) sections?", "sections? (?:on|for|called)", "outline", "step[- ]by[- ]step",
+    "markdown", "json", "one[- ]pager", "template", "checklist", "q ?& ?a", "tl;?dr", "start with", "end with", "followed by", "then a (?:line|section|list|table)",
+    "\\d+\\s*(?:[\\p{L}-]+ ){0,2}(?:lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|pages|sections|tips|takeaways|rows|columns|parts|trends|findings|risks|arguments|reasons|recommendations|priorities|lessons|benefits|actions|scenarios|messages|titles|headlines|names|kpis|indicators|criteria)",
+    "(?:one|two|three|four|five|six|seven|eight|nine|ten) (?:[\\p{L}-]+ )?(?:lines|points|bullets|questions|paragraphs|sentences|items|steps|ideas|options|examples|slides|sections|tips|takeaways|parts|paragraph|sentence|line)",
+    "(?:in|as) (?:a |one )?(?:short )?(?:paragraph|paragraphs)", "format", "structure (?:it|the|as|:)", "structured",
+    "puces?", "(?:un|en|sous forme de) tableau", "(?:une|en|sous forme de) liste", "numérot\\p{L}*", "sous forme de", "en (?:\\d+|deux|trois|quatre|cinq) (?:parties|points|étapes|paragraphes|phrases|lignes)",
+    "\\d+\\s*(?:[\\p{L}-]+ ){0,2}(?:lignes|phrases|idées|étapes|exemples|parties|questions|paragraphes|points|puces|diapos)",
+    "(?:deux|trois|quatre|cinq|six|sept|huit|dix) (?:points|idées|questions|phrases|lignes|étapes|parties|exemples|paragraphes|puces)",
+    "objet du (?:mail|courriel)", "avec (?:un|des) titres?", "structur\\p{L}*", "commence par", "termine par", "un plan (?:en|avec)"
   ],
   constraints: [
-    "max", "maximum", "at most", "under", "no more than", "not more than", "less than", "fewer than", "up to", "limit(?:ed)?",
-    "do not", "don't", "dont", "never", "only", "avoid", "without", "keep it", "must", "should not", "shouldn't", "no jargon",
-    "plain (?:english|language)", "simple (?:language|words|english)", "concise", "brief", "short", "exclude", "except",
-    "(?:don't|do not|never) (?:invent|make up|guess)", "cite", "sources?", "if (?:you are |you're )?(?:unsure|unclear|not sure)",
-    "if you don't know", "say so", "tone", "formal", "informal", "neutral", "polite", "friendly", "strictly", "stick to",
-    "based (?:only )?on", "no more", "within", "precise",
-    "au (?:plus|maximum)", "pas plus de", "moins de", "jusqu'à", "ne pas", "n'invente", "ne jamais", "jamais", "uniquement", "seulement",
-    "évite", "eviter", "éviter", "evite", "limite", "sans", "garde", "doit", "concis(?:e)?", "court(?:e)?", "bref", "brève", "simple",
-    "pas de jargon", "ton ", "formel", "neutre", "poli", "cite", "si tu ne sais pas", "si (?:c'est )?incertain", "précis", "precis"
+    "max", "maximum", "\\d+ (?:words|mots|characters|caractères)", "(?:in|en) \\d+ (?:words|mots|characters|caractères)", "at most", "under \\d+", "no more than", "not more than", "less than", "fewer than", "up to \\d+", "within \\d+", "limit(?:ed)? to",
+    "(?:do not|don't|dont|never|please don't) (?!know|understand|have|think|get|got|see|want|like|care|mind|worry|had|did|knew|seen|been)\\p{L}+", "avoid", "must not", "mustn't", "should not", "shouldn't", "no (?:jargon|legal|new|extra|names|commitments?|promises?|blame|fluff|acronyms?|assumptions?|figures|numbers)",
+    "without (?:jargon|inventing|adding|making|names|blame|any)", "only (?:use|the|what|from|based|information|facts|data|if|include)", "use only", "stick to", "based only on", "strictly",
+    "plain (?:english|language)", "simple (?:language|words|english|terms)", "concise", "keep it (?:short|brief|simple|under|warm|neutral|polite|formal)", "be (?:brief|precise|direct|concise|factual)",
+    "short (?:sentences|answer)", "tight", "cite (?:the |your )?sources?", "if (?:you are |you're )?(?:unsure|unclear|not sure|uncertain)", "if you don't know", "say so",
+    "tone", "formal", "informal", "neutral", "polite", "friendly", "warm",
+    "au (?:plus|maximum)", "pas plus de", "moins de", "jusqu'à \\d+", "ne (?:pas|jamais|rien)", "ne \\p{L}+ (?:pas|jamais|rien|plus)", "n'\\p{L}+ (?:pas|jamais|rien)", "n'invente", "rien d'inventé|rien d'invente", "pas d'invention", "jamais",
+    "uniquement", "seulement (?:les|ce|à partir)", "évite|éviter|evite|eviter", "sans (?:\\p{L}+ )?(?:jargon|inventer|ajouter|noms?|chiffres?|engagements?|blâme|reproche|acronymes?|abréviations?|sigles?|détails|exagér\\p{L}*)", "pas de (?:jargon|noms?|chiffres?|engagement|promesse)",
+    "concis(?:e)?", "phrases courtes", "reste (?:simple|court|bref|factuel|neutre)", "sois (?:bref|brève|concis|précis|direct|factuel)",
+    "ton (?:formel|cordial|neutre|chaleureux|professionnel|amical|poli|direct|diplomatique)", "cite (?:les |tes )?sources?", "si tu ne sais pas", "si (?:c'est )?(?:incertain|pas clair)", "dis[- ]le"
   ]
 };
 const ING_RX = {};
-Object.keys(KW).forEach((k) => { ING_RX[k] = new RegExp("(?<![\\p{L}\\p{N}])(?:" + KW[k].join("|") + ")(?![\\p{L}])", "iu"); });
-
-function scorePrompt(t) {
-  const has = {};
-  let s = 0;
-  Object.keys(ING_RX).forEach((k) => { has[k] = ING_RX[k].test(t); if (has[k]) s++; });
-  if (t.trim().length > 40) s += 0.5;
+Object.keys(KW).forEach((k) => { ING_RX[k] = new RegExp("(?<![\\p{L}\\p{N}])(?:" + KW[k].join("|") + ")(?![\\p{L}])", "giu"); });
+const ING_TIP = {
+  role: "Add a role: “You are a senior advisor…”",
+  context: "Add context: who reads it and why. “The reader is…”, “so that…”",
+  format: "Add a format: “5 bullets”, “a table”, “3 short paragraphs”",
+  constraints: "Add limits: “maximum 120 words”, “do not invent”, “no jargon”"
+};
+function analyzePrompt(t) {
+  const has = {}, hits = {}, spans = [];
+  let s = 0, n = 0;
+  Object.keys(ING_RX).forEach((k) => {
+    hits[k] = [];
+    for (const m of t.matchAll(ING_RX[k])) { hits[k].push(m[0]); spans.push([m.index, m.index + m[0].length, k]); }
+    has[k] = hits[k].length > 0;
+    if (has[k]) s++;
+    n += Math.min(3, hits[k].length);
+  });
   const risky = /@|\d{6,}|\b(IBAN|RIB|passport|passeport|password|mot de passe)\b/i.test(t);
-  return { has, score: s, risky };
+  return { has, hits, spans, score: s, tie: n + Math.min(1, t.trim().length / 300), risky };
 }
+function scorePrompt(t) { return analyzePrompt(t); }
+
 function ingBadges(sc) {
   const row = h("div", "ing-legend");
   ORDER.filter((k) => k !== "task").forEach((k) => {
@@ -2586,8 +2624,54 @@ function ingBadges(sc) {
   if (sc.risky) row.appendChild(h("span", "ing warn-ing", "! check data"));
   return row;
 }
+function nextTip(sc) {
+  const k = ["role", "context", "format", "constraints"].find((x) => !sc.has[x]);
+  return k ? ING_TIP[k] : "All four ingredients found. Now check it is clear and specific.";
+}
+function highlighted(text, sc) {
+  const box = h("div", "spot-text");
+  const sp = sc.spans.slice().sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  let pos = 0;
+  sp.forEach(([a, b, k]) => {
+    if (a < pos) return;
+    if (a > pos) box.appendChild(document.createTextNode(text.slice(pos, a)));
+    const m = h("mark", "hl", text.slice(a, b)); m.dataset.k = k; m.title = ING[k];
+    box.appendChild(m); pos = b;
+  });
+  if (pos < text.length) box.appendChild(document.createTextNode(text.slice(pos)));
+  return box;
+}
 let battleDraft = {};
+function renderParticipantVote(root) {
+  const vkey = state.run + "_v";
+  const myId = sid + "_" + state.run;
+  const list = (data.battle || []).filter((x) => x.run === state.run && x.text && x._id !== myId).sort((a, c) => a.ts - c.ts);
+  const card = h("div", "card qcard");
+  card.appendChild(h("span", "chip plain l-guide", "Room vote"));
+  card.appendChild(h("div", "qtext", "Which prompt is the best?"));
+  card.appendChild(h("div", "qask", "Tap a star. One vote, you can change it. Your own prompt is not shown."));
+  if (!list.length) card.appendChild(h("div", "empty", "No other prompts yet."));
+  list.forEach((x) => {
+    const on = mine[vkey] === x._id;
+    const b = h("button", "vote-card" + (on ? " is-on" : ""), null, { type: "button", "aria-pressed": on ? "true" : "false" });
+    b.appendChild(h("span", "vote-star", on ? "★" : "☆"));
+    const tx = h("span", "vote-body");
+    tx.appendChild(h("b", null, x.nick || "Anonymous"));
+    tx.appendChild(h("span", "battle-text", x.text));
+    b.appendChild(tx);
+    b.addEventListener("click", () => {
+      ensureJoined();
+      mine[vkey] = x._id;
+      write(BASE + "/votes/" + sid + "_" + state.run, { run: state.run, target: x._id, ts: Date.now() });
+      pForce = true; renderParticipant();
+    });
+    card.appendChild(b);
+  });
+  if (mine[vkey]) card.appendChild(h("span", "share-status", "Vote sent. Results on the main screen."));
+  root.appendChild(card);
+}
 function renderParticipantBattle(root) {
+  if (state.vote) { renderParticipantVote(root); return; }
   const b = BATTLES[state.battle || 0];
   const key = state.run + "_b";
   const sent = mine[key];
@@ -2598,7 +2682,7 @@ function renderParticipantBattle(root) {
   const ta = h("textarea", "battle-input", null, { maxlength: "600", rows: "7", placeholder: "You are… The reader is… Give… Keep it under…", "aria-label": "Your prompt" });
   ta.value = battleDraft[key] != null ? battleDraft[key] : sent ? sent.text : "";
   const live = h("div");
-  const upd = () => { clear(live); live.appendChild(ingBadges(scorePrompt(ta.value))); };
+  const upd = () => { clear(live); const sc = scorePrompt(ta.value); live.appendChild(ingBadges(sc)); if (ta.value.trim().length > 5) live.appendChild(h("p", "battle-tip", nextTip(sc))); };
   ta.addEventListener("input", () => { battleDraft[key] = ta.value; upd(); });
   upd();
   card.appendChild(ta);
@@ -2621,21 +2705,27 @@ function renderParticipantBattle(root) {
 }
 function renderHostBattle(root) {
   const b = BATTLES[state.battle || 0];
+  const stars = {};
+  const votes = {};
+  (data.votes || []).filter((v) => v.run === state.run && v.target).forEach((v) => (votes[v._id] = v.target));
+  Object.values(votes).forEach((t) => (stars[t] = (stars[t] || 0) + 1));
+  const nVotes = Object.keys(votes).length;
+  const byVotes = nVotes > 0;
   const entries = (data.battle || []).filter((x) => x.run === state.run && x.text)
-    .map((x) => Object.assign({}, x, { sc: scorePrompt(x.text) }))
-    .sort((a, c) => c.sc.score - a.sc.score || a.ts - c.ts);
+    .map((x) => Object.assign({}, x, { sc: scorePrompt(x.text), stars: stars[x._id] || 0 }))
+    .sort((a, c) => (byVotes ? c.stars - a.stars : 0) || c.sc.score - a.sc.score || c.sc.tie - a.sc.tie || a.ts - c.ts);
   const top = h("div", "play-top");
   const tt = h("div", "play-title");
   tt.appendChild(h("b", null, "Prompt battle: " + b.title));
   tt.appendChild(h("span", null, entries.length + " prompts received"));
   top.appendChild(tt);
   const back = h("button", "tool-btn", "Back to lobby", { type: "button" });
-  back.addEventListener("click", () => writeState({ phase: "lobby", spot: null }));
+  back.addEventListener("click", () => writeState({ phase: "lobby", spot: null, vote: false }));
   top.appendChild(back);
   root.appendChild(top);
   const brief = h("div", "card qcard");
   brief.appendChild(h("div", "qtext", b.task));
-  brief.appendChild(h("div", "qask", "Scan the QR code, write your prompt on your phone. A good prompt has a role, context, format and limits."));
+  brief.appendChild(h("div", "qask", "Scan the QR code, write your prompt on your phone. A good prompt has a role, context, format and limits. Detected words are highlighted in colour."));
   const exp = expectedN();
   const done = entries.length;
   const all = exp > 0 && done >= exp;
@@ -2650,11 +2740,14 @@ function renderHostBattle(root) {
   const act = h("div", "btn-row");
   act.style.justifyContent = "flex-start";
   const nx = h("button", "btn " + (all ? "primary" : "ghost"), last ? "Finish battle" : "Next prompt (" + (cur + 2) + "/" + BATTLES.length + ") →", { type: "button" });
-  nx.addEventListener("click", () => (last ? writeState({ phase: "lobby", spot: null }) : writeState({ phase: "battle", battle: cur + 1, run: Date.now(), spot: null })));
+  nx.addEventListener("click", () => (last ? writeState({ phase: "lobby", spot: null, vote: false }) : writeState({ phase: "battle", battle: cur + 1, run: Date.now(), spot: null, vote: false })));
   act.appendChild(nx);
+  const vb = h("button", "btn " + (state.vote ? "primary" : "ghost"), state.vote ? "Close the vote (" + nVotes + " votes)" : "★ Open room vote", { type: "button" });
+  vb.addEventListener("click", () => writeState({ vote: !state.vote }));
+  act.appendChild(vb);
   if (last) {
     const wl = h("button", "btn ghost", "Go to commitment wall", { type: "button" });
-    wl.addEventListener("click", () => writeState({ phase: "wall", run: Date.now(), spot: null }));
+    wl.addEventListener("click", () => writeState({ phase: "wall", run: Date.now(), spot: null, vote: false }));
     act.appendChild(wl);
   }
   brief.appendChild(act);
@@ -2665,8 +2758,9 @@ function renderHostBattle(root) {
   if (spot) {
     const sp = h("div", "card spotlight");
     sp.appendChild(h("div", "spot-by", spot.nick || "Anonymous"));
-    sp.appendChild(h("div", "spot-text", spot.text));
+    sp.appendChild(highlighted(spot.text, spot.sc));
     sp.appendChild(ingBadges(spot.sc));
+    if (byVotes) sp.appendChild(h("div", "spot-stars", "★ " + spot.stars + (spot.stars === 1 ? " vote" : " votes")));
     const close = h("button", "tool-btn", "Close", { type: "button" });
     close.addEventListener("click", () => writeState({ spot: null }));
     sp.appendChild(close);
@@ -2678,9 +2772,9 @@ function renderHostBattle(root) {
     const c = h("button", "battle-card" + (x._id === state.spot ? " is-spot" : ""), null, { type: "button" });
     const hd = h("div", "battle-hd");
     hd.appendChild(h("b", null, (i < 3 ? ["🥇 ", "🥈 ", "🥉 "][i] : "") + (x.nick || "Anonymous")));
-    hd.appendChild(h("span", null, Math.floor(x.sc.score) + "/4"));
+    hd.appendChild(h("span", null, (byVotes ? "★ " + x.stars + "  ·  " : "") + x.sc.score + "/4"));
     c.appendChild(hd);
-    c.appendChild(h("div", "battle-text", x.text.length > 220 ? x.text.slice(0, 220) + "…" : x.text));
+    c.appendChild(highlighted(x.text.length > 260 ? x.text.slice(0, 260) + "…" : x.text, scorePrompt(x.text.length > 260 ? x.text.slice(0, 260) : x.text))).className = "battle-text";
     c.appendChild(ingBadges(x.sc));
     c.addEventListener("click", () => writeState({ spot: x._id }));
     grid.appendChild(c);
@@ -2789,6 +2883,7 @@ function subscribe() {
   listen("responses", (a) => (data.responses = a));
   listen("joins", (a) => { data.joins = a.length; data.nicks = {}; a.forEach((x) => { if (x.nick) data.nicks[x._id] = x.nick; }); });
   listen("battle", (a) => (data.battle = a));
+  listen("votes", (a) => (data.votes = a));
   listen("wall", (a) => (data.wall = a));
   listen("calc", (a) => (data.calc = a));
 }
